@@ -1,8 +1,8 @@
 """Check that everything is ready: python check_setup.py
 
 It checks your Python version, the langchain-cockroachdb version, the database
-connection, and the chat and embedding models in .env (or offline mode), and
-tells you what to fix.
+connection, the chat and embedding models in .env (or offline mode), and
+tracing if you set it up, and tells you what to fix.
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ def main() -> int:
         from langchain_cockroachdb import CockroachDBSaver
         from packaging.version import Version
 
+        from kit import tracing
         from kit.common import (
             DEFAULT_EMBEDDINGS,
             DEFAULT_MODEL,
@@ -64,33 +65,37 @@ def main() -> int:
 
     if offline():
         print("Models: offline mode (OFFLINE=1), no API key needed")
-        return 0 if ok else 1
+    else:
+        try:
+            reply = chat_model().invoke("Reply with the single word: ready").text
+            print(
+                f"Chat model: OK ({os.getenv('MODEL', DEFAULT_MODEL)} says {reply.strip()[:40]!r})"
+            )
+        except Exception as error:  # noqa: BLE001
+            print(
+                f"Chat model: failed ({type(error).__name__}: {str(error).splitlines()[0][:150]})"
+            )
+            print(
+                "  Check MODEL and your API key in .env, or set OFFLINE=1 to start without one"
+            )
+            ok = False
 
-    try:
-        reply = chat_model().invoke("Reply with the single word: ready").text
-        print(
-            f"Chat model: OK ({os.getenv('MODEL', DEFAULT_MODEL)} says {reply.strip()[:40]!r})"
-        )
-    except Exception as error:  # noqa: BLE001
-        print(
-            f"Chat model: failed ({type(error).__name__}: {str(error).splitlines()[0][:150]})"
-        )
-        print(
-            "  Check MODEL and your API key in .env, or set OFFLINE=1 to start without one"
-        )
-        ok = False
+        try:
+            dims = embedding_dims(embeddings())
+            print(
+                f"Embeddings: OK ({os.getenv('EMBEDDINGS', DEFAULT_EMBEDDINGS)}, {dims} dimensions)"
+            )
+        except Exception as error:  # noqa: BLE001
+            print(
+                f"Embeddings: failed ({type(error).__name__}: {str(error).splitlines()[0][:150]})"
+            )
+            print("  Check EMBEDDINGS and your API key in .env")
+            ok = False
 
-    try:
-        dims = embedding_dims(embeddings())
-        print(
-            f"Embeddings: OK ({os.getenv('EMBEDDINGS', DEFAULT_EMBEDDINGS)}, {dims} dimensions)"
-        )
-    except Exception as error:  # noqa: BLE001
-        print(
-            f"Embeddings: failed ({type(error).__name__}: {str(error).splitlines()[0][:150]})"
-        )
-        print("  Check EMBEDDINGS and your API key in .env")
-        ok = False
+    # Tracing is optional. It is only checked when its settings are in .env
+    for passed, line in tracing.check():
+        print(line)
+        ok = ok and passed
 
     return 0 if ok else 1
 

@@ -193,3 +193,36 @@ engine = CockroachDBEngine.from_connection_string(
     URL, retry_policy=RetryPolicy(attempt_timeout=10)
 )
 ```
+
+## Tracing
+
+A trace shows one question from start to end: the model calls, the tool calls
+and what they found in CockroachDB. LangSmith only needs settings, in `.env`
+or the environment. LangChain sends its runs there by itself, and the
+checkpointer's `thread_id` becomes the thread in LangSmith:
+
+```bash
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=lsv2_...
+LANGSMITH_AGENT_ID=my-agent
+LANGSMITH_AGENT_ENVIRONMENT=local
+```
+
+Langfuse listens through a callback handler. Run `pip install langfuse`, and
+set `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL`:
+
+```python
+from langfuse import get_client, propagate_attributes
+from langfuse.langchain import CallbackHandler
+
+config = {
+    "configurable": {"thread_id": "conversation-1"},
+    "callbacks": [CallbackHandler()],
+}
+# A Langfuse session groups the turns of one conversation
+with propagate_attributes(session_id="conversation-1", user_id="sam"):
+    agent.invoke({"messages": [{"role": "user", "content": "Hi, I'm Sam."}]}, config)
+get_client().flush()  # before a script ends
+```
+
+The tracks do both for you, in `kit/tracing.py`.

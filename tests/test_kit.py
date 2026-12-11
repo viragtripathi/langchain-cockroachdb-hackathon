@@ -17,9 +17,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# The tests never send traces, whatever your .env holds. A value set here
+# wins over the one in .env
+NO_TRACING = {
+    "LANGSMITH_TRACING": "false",
+    "LANGSMITH_TRACING_V2": "false",  # the older name, which LangSmith reads first
+    "LANGFUSE_PUBLIC_KEY": "",
+    "LANGFUSE_SECRET_KEY": "",
+}
+
 
 def run(*args: str) -> str:
-    env = dict(os.environ, OFFLINE="1")
+    env = dict(os.environ, OFFLINE="1", **NO_TRACING)
     done = subprocess.run(
         [sys.executable, *args],
         cwd=ROOT,
@@ -38,6 +47,7 @@ def test_check_setup_passes() -> None:
     assert "langchain-cockroachdb: OK" in out
     assert "Database: OK" in out
     assert "offline mode" in out
+    assert "Tracing: off. It is optional" in out
 
 
 def test_check_setup_flags_an_old_langchain_cockroachdb() -> None:
@@ -52,7 +62,7 @@ def test_check_setup_flags_an_old_langchain_cockroachdb() -> None:
     done = subprocess.run(
         [sys.executable, "-c", fake_old_version],
         cwd=ROOT,
-        env=dict(os.environ, OFFLINE="1"),
+        env=dict(os.environ, OFFLINE="1", **NO_TRACING),
         capture_output=True,
         text=True,
         timeout=120,
@@ -160,6 +170,7 @@ def test_each_tenant_only_sees_its_own_docs_with_a_filter() -> None:
         "globex",
         "What is your return policy?",
     )
+    assert "Tracing:" not in acme  # the tracks say nothing about tracing when it is off
     assert "30 days" in acme and "opened bags" not in acme
     assert "opened bags" in globex and "30 days" not in globex
     # The question names a category, so the search filters on it

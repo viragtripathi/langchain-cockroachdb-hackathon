@@ -117,7 +117,12 @@ def main() -> None:
             ),
         )
         print(f"Tenant: {args.tenant}")
-        chat(agent, " ".join(args.message) or None)
+        # The tag says which tenant asked, if you trace the track (see the README)
+        chat(
+            agent,
+            " ".join(args.message) or None,
+            config={"tags": [f"tenant-{args.tenant}"]},
+        )
     finally:
         engine.close()
 

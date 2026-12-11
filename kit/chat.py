@@ -6,16 +6,21 @@ from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from kit import tracing
+
 
 def ask(
     agent: Any, text: str, *, config: dict | None = None, context: Any = None
 ) -> str:
     """Send one message, print the tools the agent used, and return its answer."""
-    result = agent.invoke(
-        {"messages": [{"role": "user", "content": text}]},
-        config=config,
-        context=context,
-    )
+    # With tracing set up in .env, this names the thread and the user in the trace
+    user_id = getattr(context, "user_id", None)
+    with tracing.turn(config, user_id=user_id) as traced:
+        result = agent.invoke(
+            {"messages": [{"role": "user", "content": text}]},
+            config=traced,
+            context=context,
+        )
     messages = result["messages"]
     # With a checkpointer the result holds the whole thread, so show this turn only
     start = max(i for i, m in enumerate(messages) if isinstance(m, HumanMessage))
@@ -37,18 +42,23 @@ def chat(
     context: Any = None,
 ) -> None:
     """Answer one question, or chat until you type quit."""
-    if question:
-        print(f"you> {question}")
-        print(f"bot> {ask(agent, question, config=config, context=context)}")
-        return
-    print("Ask a question, or type quit to stop.")
-    while True:
-        try:
-            text = input("you> ").strip()
-        except (EOFError, KeyboardInterrupt):
-            print()
+    for line in tracing.status():
+        print(line)
+    try:
+        if question:
+            print(f"you> {question}")
+            print(f"bot> {ask(agent, question, config=config, context=context)}")
             return
-        if text.lower() in {"quit", "exit", "q"}:
-            return
-        if text:
-            print(f"bot> {ask(agent, text, config=config, context=context)}")
+        print("Ask a question, or type quit to stop.")
+        while True:
+            try:
+                text = input("you> ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return
+            if text.lower() in {"quit", "exit", "q"}:
+                return
+            if text:
+                print(f"bot> {ask(agent, text, config=config, context=context)}")
+    finally:
+        tracing.finish()  # prints a link to the last trace, when there is one

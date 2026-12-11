@@ -19,7 +19,7 @@ from typing import Any
 
 from dotenv import load_dotenv
 from langchain_core.embeddings import Embeddings
-from langchain_core.language_models import BaseChatModel
+from langchain_core.language_models import BaseChatModel, LangSmithParams
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import Field
@@ -213,6 +213,14 @@ class OfflineChatModel(BaseChatModel):
     @property
     def _llm_type(self) -> str:
         return "offline"
+
+    def _get_ls_params(
+        self, stop: list[str] | None = None, **kwargs: Any
+    ) -> LangSmithParams:
+        """The model's name in a trace. Tracing tools warn about a model without one."""
+        return LangSmithParams(
+            ls_provider="kit", ls_model_name="offline", ls_model_type="chat"
+        )
 
     def bind_tools(self, tools: Any, **kwargs: Any) -> OfflineChatModel:
         names = [

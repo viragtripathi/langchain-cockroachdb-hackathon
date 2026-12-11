@@ -1,6 +1,8 @@
 langchain-cockroachdb>=0.6.0
 langchain>=1.0
 python-dotenv>=1.0
+# Comes with langchain. This version can file traces under a LangSmith agent
+langsmith>=0.14.9
 
 # The model provider. OpenAI is the default in .env.example. Swap or add one:
 langchain-openai>=1.0
@@ -8,6 +10,9 @@ langchain-openai>=1.0
 # langchain-anthropic        # MODEL=anthropic:...  (pair with another provider's embeddings)
 # langchain-aws              # MODEL=bedrock_converse:...  EMBEDDINGS=bedrock:...
 # langchain-ollama           # MODEL=ollama:...  EMBEDDINGS=ollama:...  (local and free)
+
+# Optional, for tracing with Langfuse. Tracing with LangSmith needs no package
+# langfuse
 
 # For running the kit's own tests
 pytest>=8

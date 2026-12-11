@@ -20,6 +20,7 @@ history, a checkpointer and a long-term memory store on CockroachDB.
 - Docker Desktop or Podman, to run CockroachDB locally. A free CockroachDB Cloud cluster works too.
 - An API key for one model provider. OpenAI is the default; see [Other model providers](#other-model-providers).
   No key yet? Set `OFFLINE=1` and everything runs with stand-in models.
+- Optional: a LangSmith or Langfuse account, to [see what your agent did](#see-what-your-agent-did).
 
 ## Setup, about 10 minutes
 
@@ -124,6 +125,75 @@ nodes, zones or whole regions down.
    the agent keeps answering: CockroachDB keeps serving, and the connector
    retries the calls the failure interrupted.
 
+## See what your agent did
+
+Each track prints the tool calls the agent makes. A tracing tool shows the
+rest. Every question becomes one trace: the model calls, the tool calls and
+what they found in CockroachDB, how long each step took and what it cost. The
+kit works with [LangSmith](https://smith.langchain.com), LangChain's own
+platform, and with [Langfuse](https://langfuse.com), which is open source. Both
+are optional. Use one, both or neither.
+
+**LangSmith.** Sign up, create an agent and an API key, and add four lines to
+`.env`. There is nothing to install and no code to add, because LangChain
+sends its runs to LangSmith by itself.
+
+```bash
+LANGSMITH_TRACING=true
+LANGSMITH_API_KEY=lsv2_...
+LANGSMITH_AGENT_ID=my-agent          # the agent's ID, not its display name
+LANGSMITH_AGENT_ENVIRONMENT=local
+```
+
+An account outside the US region also sets `LANGSMITH_ENDPOINT`, as shown in
+`.env.example`.
+
+**Langfuse.** Run `pip install langfuse`, create a project, and add its keys
+to `.env`:
+
+```bash
+LANGFUSE_PUBLIC_KEY=pk-lf-...
+LANGFUSE_SECRET_KEY=sk-lf-...
+LANGFUSE_BASE_URL=https://cloud.langfuse.com    # US: https://us.cloud.langfuse.com
+```
+
+`python check_setup.py` signs in to the tools you set up. Then run any track.
+It says where the traces go, and ends with a link to the trace of the last
+question:
+
+```text
+$ python tracks/2_agent_memory.py --user alice --thread trip-1 "Remember that I am vegetarian."
+User alice, thread trip-1
+Tracing: LangSmith (agent 'my-agent', environment 'local')
+you> Remember that I am vegetarian.
+   ...
+LangSmith trace: https://smith.langchain.com/o/.../projects/p/.../trace/...
+```
+
+What to look for:
+
+- **Track 1.** The `search_docs` call, with the docs it read from CockroachDB,
+  between the two model calls.
+- **Track 2.** The `--thread` you pass is the thread in LangSmith and the
+  session in Langfuse, so the turns that share memory in CockroachDB sit
+  together. `--user` is the user on the trace. Ask something in a second
+  thread, and the `recall` call shows which saved facts the agent got back.
+- **Track 3.** Every trace has its tenant as a tag, such as `tenant-acme`, so
+  you can filter on it.
+
+Tracing works in offline mode too, so you can try it before you have a model
+key. The traces then show the stand-in model.
+
+A trace holds your questions, the docs the agent read and its answers. If that
+must not leave your machine, leave tracing off, host Langfuse yourself, or set
+`LANGSMITH_HIDE_INPUTS=true` and `LANGSMITH_HIDE_OUTPUTS=true` to send the
+structure and timing without the content.
+
+The kit's part is in `kit/tracing.py`. For your own app, see the
+langchain-cockroachdb guides for
+[LangSmith](https://cockroachdb.github.io/langchain-cockroachdb/guides/langsmith/)
+and [Langfuse](https://cockroachdb.github.io/langchain-cockroachdb/guides/langfuse/).
+
 ## Other model providers
 
 Set `MODEL` and `EMBEDDINGS` in `.env` and install the provider's package. The
@@ -178,12 +248,20 @@ answers, so switch to a real model to build.
 
 ## Testing the kit
 
-Tested on Python 3.11 and 3.13 with CockroachDB v26.3.4 in offline mode, and
-tracks 2 and 3 with OpenAI's default models.
+Tested in offline mode on Python 3.11, 3.12 and 3.13 with CockroachDB v26.4.2,
+and all three tracks with OpenAI's default models. Before tracing was added,
+the same tests ran on v26.3.4, the version in `docker-compose.yml`.
+
+Tracing was tested on all three tracks with each tool, by reading the traces
+back through the tool's API: LangSmith on the newest SDK and on 0.14.9, and a
+self-hosted Langfuse 4.97 with SDK 5.3.0. One run had both tools on at once.
 
 The tests run every track the way a participant would, in offline mode,
-against the database in `COCKROACHDB_URL`:
+against the database in `COCKROACHDB_URL`. They never send traces, whatever
+your `.env` holds:
 
 ```bash
 OFFLINE=1 pytest -q      # or: make test
 ```
+
+`tests/test_tracing.py` covers the tracing settings and needs no database.
